@@ -248,8 +248,12 @@ function gerarBadgesTopo(item) {
         }
     }
 
-    if (item.dt_lancamento) {
-        const dias = (Date.now() - new Date(item.dt_lancamento).getTime()) / 86400000;
+    // Usa ts_criacao (quando o conteúdo foi de fato publicado no sistema), não
+    // dt_lancamento — esse é só o ano/data de lançamento digitado pelo admin,
+    // quase sempre antigo, então o selo NOVO nunca aparecia (mesmo motivo já
+    // documentado em dentroDaCarencia() no app.js).
+    if (item.ts_criacao) {
+        const dias = (Date.now() - new Date(item.ts_criacao).getTime()) / 86400000;
         if (dias >= 0 && dias <= DIAS_PARA_CONTAR_COMO_NOVO) {
             badges.push('<span class="card-badge badge-novo">NOVO</span>');
         }
@@ -518,8 +522,8 @@ async function openMovieDetails(id) {
     // o dado cadastrado deixa isso claro, sem inventar informação.
     const idiomaLower = (item.nm_idioma || '').toLowerCase();
     const tags = [];
-    if (item.dt_lancamento) {
-        const diasLancamento = (Date.now() - new Date(item.dt_lancamento).getTime()) / 86400000;
+    if (item.ts_criacao) {
+        const diasLancamento = (Date.now() - new Date(item.ts_criacao).getTime()) / 86400000;
         if (diasLancamento >= 0 && diasLancamento <= DIAS_PARA_CONTAR_COMO_NOVO) tags.push('<i class="fas fa-sparkles"></i> Novo');
     }
     // Mesma convenção do selo do card: se existe versão Legendada à parte, a
