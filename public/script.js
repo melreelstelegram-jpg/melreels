@@ -252,14 +252,16 @@ function gerarBadgesTopo(item) {
     // dt_lancamento — esse é só o ano/data de lançamento digitado pelo admin,
     // quase sempre antigo, então o selo NOVO nunca aparecia (mesmo motivo já
     // documentado em dentroDaCarencia() no app.js).
+    let novoBadge = "";
     if (item.ts_criacao) {
         const dias = (Date.now() - new Date(item.ts_criacao).getTime()) / 86400000;
         if (dias >= 0 && dias <= DIAS_PARA_CONTAR_COMO_NOVO) {
-            badges.push('<span class="card-badge badge-novo">NOVO</span>');
+            novoBadge = '<div class="card-badge-novo-wrap"><span class="card-badge badge-novo">NOVO</span></div>';
         }
     }
 
-    return badges.length ? `<div class="card-badges">${badges.join("")}</div>` : "";
+    const idiomaBadges = badges.length ? `<div class="card-badges">${badges.join("")}</div>` : "";
+    return idiomaBadges + novoBadge;
 }
 
 // Abas da Home = as mesmas categorias que já existiam como carrosséis.
