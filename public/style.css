@@ -343,6 +343,13 @@ header {
   z-index: 2;
 }
 
+/* Nos cards grandes (.card-premium-list) a legenda cobre a parte de baixo
+   inteira, então o selo NOVO vai no topo em vez de embaixo. */
+.card-badge-novo-wrap--topo {
+  bottom: auto;
+  top: 3px;
+}
+
 .card-badge {
   font-size: 9px;
   font-weight: 900;
@@ -708,7 +715,7 @@ header {
 }
 
 /* --- CORREÇÃO MINHA LISTA / RESULTADO DE BUSCA --- */
-#mylist-grid, #search-grid, #continuar-grid {
+#mylist-grid, #search-grid, #continuar-grid, .home-grid-premium {
     display: grid;
     grid-template-columns: repeat(2, 1fr); /* Dois por linha como na imagem */
     gap: 15px;

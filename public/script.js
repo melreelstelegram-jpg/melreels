@@ -224,7 +224,7 @@ function precoExibicao(item) {
 
 // 🚀 Tags "NOVO"/"DUBLADO" nos cards do catálogo (Top 12 fica de fora, é pequeno demais pra caber bonito).
 const DIAS_PARA_CONTAR_COMO_NOVO = 15;
-function gerarBadgesTopo(item) {
+function gerarBadgesTopo(item, novoNoTopo = false) {
     const badges = [];
 
     // Quando existe uma versão Legendada cadastrada à parte, a principal
@@ -256,12 +256,90 @@ function gerarBadgesTopo(item) {
     if (item.ts_criacao) {
         const dias = (Date.now() - new Date(item.ts_criacao).getTime()) / 86400000;
         if (dias >= 0 && dias <= DIAS_PARA_CONTAR_COMO_NOVO) {
-            novoBadge = '<div class="card-badge-novo-wrap"><span class="card-badge badge-novo">NOVO</span></div>';
+            // No card grande (capa+legenda+botão tudo no mesmo quadro), não tem
+            // "embaixo livre" pra colocar o selo sem cair em cima do botão —
+            // então ali ele vai no topo, ao lado oposto do idioma.
+            const classeWrap = novoNoTopo ? "card-badge-novo-wrap card-badge-novo-wrap--topo" : "card-badge-novo-wrap";
+            novoBadge = `<div class="${classeWrap}"><span class="card-badge badge-novo">NOVO</span></div>`;
         }
     }
 
     const idiomaBadges = badges.length ? `<div class="card-badges">${badges.join("")}</div>` : "";
     return idiomaBadges + novoBadge;
+}
+
+// Card pequeno (poster + título + botão), usado nas grades de 3 colunas.
+function renderizarCardMini(item) {
+    const liberado = isItemUnlocked(item);
+    const btnStyle = liberado ? "background: #00ff41; color: black;" : "background: rgba(255, 255, 255, 0.15); color: white;";
+    const btnIcon = liberado ? "fa-play" : "fa-plus";
+    const btnText = liberado ? "ASSISTIR" : "DETALHES";
+    return `
+        <div class="card-mini">
+            <div class="card-mini-poster">
+                <img src="${item.ds_url_poster}" loading="lazy" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
+                ${gerarBadgesTopo(item)}
+            </div>
+            <div class="title" style="font-size: 10px;">${item.nm_titulo}</div>
+            <button class="btn-buy-small" onclick="openMovieDetails('${item.cd_conteudo}')" style="${btnStyle}">
+                <i class="fas ${btnIcon}"></i> ${btnText}
+            </button>
+        </div>
+    `;
+}
+
+// Card grande (capa inteira + legenda por cima), usado no "resto" da aba Lançamentos.
+function renderizarCardPremium(item) {
+    const liberado = isItemUnlocked(item);
+    const btnStyle = liberado ? "background: #00ff41; color: black;" : "background: rgba(255, 255, 255, 0.15); color: white;";
+    const btnIcon = liberado ? "fa-play" : "fa-plus";
+    const btnText = liberado ? "ASSISTIR" : "DETALHES";
+    return `
+        <div class="card-premium-list">
+            <img src="${item.ds_url_poster}" loading="lazy" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
+            ${gerarBadgesTopo(item, true)}
+            <div class="card-premium-overlay">
+                <div class="premium-title">${item.nm_titulo}</div>
+                <button class="btn-buy-small" onclick="openMovieDetails('${item.cd_conteudo}')" style="width: 100%; padding: 8px; border-radius: 6px; font-weight: bold; ${btnStyle}">
+                    <i class="fas ${btnIcon}"></i> ${btnText}
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+const LANCAMENTOS_HERO_COUNT = 12;
+
+// Mistura os Destaques do carrossel com o Top 12 de vendas do mês nas
+// primeiras fileiras da aba Lançamentos, alternando entre as duas listas.
+// Cada uma é sorteada antes de alternar, então a combinação muda a cada
+// recarregamento da Home. O resto do catálogo (sem repetir quem já apareceu
+// aqui) vira a parte de baixo, em capas grandes.
+function montarHeroLancamentos() {
+    const destaques = shuffleArray(fullCatalog.filter(i => i.sn_destaque));
+    const top12 = shuffleArray(fullCatalog.filter(i => i.rank_top > 0));
+
+    const usados = new Set();
+    const hero = [];
+    let idx = 0;
+    while (hero.length < LANCAMENTOS_HERO_COUNT && (idx < destaques.length || idx < top12.length)) {
+        const candidatoDestaque = destaques[idx];
+        if (candidatoDestaque && !usados.has(candidatoDestaque.cd_conteudo)) {
+            hero.push(candidatoDestaque);
+            usados.add(candidatoDestaque.cd_conteudo);
+        }
+        if (hero.length >= LANCAMENTOS_HERO_COUNT) break;
+
+        const candidatoTop12 = top12[idx];
+        if (candidatoTop12 && !usados.has(candidatoTop12.cd_conteudo)) {
+            hero.push(candidatoTop12);
+            usados.add(candidatoTop12.cd_conteudo);
+        }
+        idx++;
+    }
+
+    const resto = shuffleArray(fullCatalog.filter(i => !usados.has(i.cd_conteudo)));
+    return { hero, resto };
 }
 
 // Abas da Home = as mesmas categorias que já existiam como carrosséis.
@@ -270,7 +348,6 @@ function gerarBadgesTopo(item) {
 // o dedo entre elas. "Continuar Assistindo" e os Apps de Origem ficam
 // fixos acima das abas, visíveis em qualquer categoria selecionada.
 const HOME_CATEGORY_TABS = [
-    { key: 'Top 12', label: 'Top 12' },
     { key: 'Lançamentos', label: 'Lançamentos' },
     { key: 'Dublados', label: 'Dublados' },
     { key: 'Asiáticos', label: 'Asiáticos' },
@@ -301,7 +378,8 @@ function renderHome() {
 
     const gridPanelsHtml = HOME_CATEGORY_TABS.map((t, i) => `
         <div class="home-tab-content${i === 0 ? ' active' : ''}" data-tab="${t.key}" id="hometab-${t.key}">
-            <div class="home-grid" id="grid-tab-${t.key}"></div>
+            ${t.key === 'Lançamentos' ? `<div class="home-grid" id="grid-hero-${t.key}"></div>` : ''}
+            <div class="${t.key === 'Lançamentos' ? 'home-grid-premium' : 'home-grid'}" id="grid-tab-${t.key}"></div>
             <div class="load-more-sentinel" data-tab="${t.key}"></div>
         </div>
     `).join("");
@@ -352,7 +430,16 @@ function switchHomeTab(index) {
 // Inicializa (uma única vez por render da Home) a grade com scroll infinito de uma aba
 function initHomeGridTab(tipo) {
     if (homeGridState[tipo]) return;
-    homeGridState[tipo] = { items: filtrarCatalogoPorTitulo(tipo), rendered: 0 };
+
+    if (tipo === 'Lançamentos') {
+        const { hero, resto } = montarHeroLancamentos();
+        const gridHero = document.getElementById(`grid-hero-${tipo}`);
+        if (gridHero) gridHero.innerHTML = hero.map(renderizarCardMini).join("");
+        homeGridState[tipo] = { items: resto, rendered: 0 };
+    } else {
+        homeGridState[tipo] = { items: filtrarCatalogoPorTitulo(tipo), rendered: 0 };
+    }
+
     renderMoreGridItems(tipo);
 }
 
@@ -364,33 +451,18 @@ function renderMoreGridItems(tipo) {
     if (!state || !grid) return;
 
     const proximos = state.items.slice(state.rendered, state.rendered + HOME_GRID_PAGE_SIZE);
+    const colunas = tipo === 'Lançamentos' ? 2 : 3;
 
     if (!proximos.length) {
         if (state.rendered === 0) {
-            grid.innerHTML = `<div style="grid-column: span 3; text-align: center; padding: 40px; color: gray;">Nenhum conteúdo nesta categoria ainda.</div>`;
+            grid.innerHTML = `<div style="grid-column: span ${colunas}; text-align: center; padding: 40px; color: gray;">Nenhum conteúdo nesta categoria ainda.</div>`;
         }
         if (sentinel) sentinel.style.display = 'none';
         return;
     }
 
-    grid.insertAdjacentHTML('beforeend', proximos.map(item => {
-        const liberado = isItemUnlocked(item);
-        const btnStyle = liberado ? "background: #00ff41; color: black;" : "background: rgba(255, 255, 255, 0.15); color: white;";
-        const btnIcon = liberado ? "fa-play" : "fa-plus";
-        const btnText = liberado ? "ASSISTIR" : "DETALHES";
-        return `
-            <div class="card-mini">
-                <div class="card-mini-poster">
-                    <img src="${item.ds_url_poster}" loading="lazy" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
-                    ${gerarBadgesTopo(item)}
-                </div>
-                <div class="title" style="font-size: 10px;">${item.nm_titulo}</div>
-                <button class="btn-buy-small" onclick="openMovieDetails('${item.cd_conteudo}')" style="${btnStyle}">
-                    <i class="fas ${btnIcon}"></i> ${btnText}
-                </button>
-            </div>
-        `;
-    }).join(""));
+    const renderizarCard = tipo === 'Lançamentos' ? renderizarCardPremium : renderizarCardMini;
+    grid.insertAdjacentHTML('beforeend', proximos.map(renderizarCard).join(""));
 
     state.rendered += proximos.length;
     if (sentinel) sentinel.style.display = state.rendered >= state.items.length ? 'none' : 'block';
@@ -896,7 +968,10 @@ function shuffleArray(arr) {
 
 // Nessas abas a ordem é informativa (ranking de vendas / data de lançamento),
 // então não embaralha — nas demais categorias, sorteia a cada carregamento.
-const CATEGORIAS_SEM_SORTEIO = new Set(['Top 12', 'Lançamentos']);
+// "Lançamentos" não entra aqui: a parte de baixo dela (o "resto" do catálogo
+// que sobra do mix Destaques+Top12 do topo) é sorteada à parte, em
+// montarHeroLancamentos().
+const CATEGORIAS_SEM_SORTEIO = new Set(['Top 12']);
 
 function filtrarCatalogoPorTitulo(title) {
     let items = fullCatalog;
