@@ -4058,8 +4058,29 @@ bot.on("photo", async (ctx) => {
   }
 });
 
+// "25/12/2023" ou "2023-12-25" -> "AAAA-MM-DD" (null se vazio/inválido).
+function parseDataCanal(texto) {
+  if (!texto) return null;
+  const t = texto.trim();
+  let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? t : null;
+}
+
+// "95" (minutos) ou "01:35" (horas:minutos) -> minutos inteiros (null se vazio/inválido).
+function parseDuracaoCanal(texto) {
+  if (!texto) return null;
+  const t = texto.trim();
+  const total = t.includes(":")
+    ? (parseInt(t.split(":")[0]) || 0) * 60 + (parseInt(t.split(":")[1]) || 0)
+    : parseInt(t) || 0;
+  return total > 0 ? total : null;
+}
+
 // Automação via Canal Privado
-// Formato FILME:    TITULO | CATEGORIA | PREÇO | URL_POSTER
+// Formato FILME:    TITULO | CATEGORIA | PREÇO | URL_POSTER | (DATA opcional) | (DURAÇÃO opcional)
+//   DATA = DD/MM/AAAA ou AAAA-MM-DD · DURAÇÃO = minutos (95) ou horas:minutos (01:35)
 // Formato EPISÓDIO: EP | SERIE_ID | NUM_EP | TITULO_EP | (BUNNY_URL opcional)
 bot.on("channel_post", async (ctx) => {
   const video = ctx.channelPost.video;
@@ -4104,11 +4125,13 @@ bot.on("channel_post", async (ctx) => {
       return;
     }
 
-    // --- MODO FILME/CONTEÚDO: TITULO | CATEGORIA | PREÇO | URL_POSTER ---
-    const [titulo, categoria, precoStr, poster] = partes;
+    // --- MODO FILME/CONTEÚDO: TITULO | CATEGORIA | PREÇO | URL_POSTER | (DATA) | (DURAÇÃO) ---
+    const [titulo, categoria, precoStr, poster, dataStr, duracaoStr] = partes;
+    const dtLancamento = parseDataCanal(dataStr);
+    const nrDuracao = parseDuracaoCanal(duracaoStr);
     await pool.query(
-      `INSERT INTO "CONTEUDOS" (nm_titulo, nm_categoria, vl_aluguel, vl_vitalicio, ds_url_poster, ds_file_id_telegram, tp_fonte_prioritaria, sn_destaque)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      `INSERT INTO "CONTEUDOS" (nm_titulo, nm_categoria, vl_aluguel, vl_vitalicio, ds_url_poster, ds_file_id_telegram, tp_fonte_prioritaria, sn_destaque, dt_lancamento, nr_duracao_minutos)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         titulo,
         categoria,
@@ -4117,7 +4140,9 @@ bot.on("channel_post", async (ctx) => {
         poster,
         video.file_id,
         "TELEGRAM",
-        false
+        false,
+        dtLancamento,
+        nrDuracao
       ]
     );
 

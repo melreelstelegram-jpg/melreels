@@ -56,7 +56,7 @@ Melreels — a video streaming platform delivered as a Telegram Mini App (WebApp
 ### Channel content-automation format
 
 Admins publish content by posting formatted messages to a Telegram channel, parsed in the `bot.on("channel_post", ...)` handler:
-- `FILME: TITULO | CATEGORIA | PREÇO | URL_POSTER`
+- `FILME: TITULO | CATEGORIA | PREÇO | URL_POSTER | (DATA opcional) | (DURAÇÃO opcional)` — DATA em `DD/MM/AAAA` ou `AAAA-MM-DD`; DURAÇÃO em minutos (`95`) ou `H:MM` (`01:35`)
 - `EPISÓDIO: EP | SERIE_ID | NUM_EP | TITULO_EP | (BUNNY_URL opcional)`
 
 ## Frontend
