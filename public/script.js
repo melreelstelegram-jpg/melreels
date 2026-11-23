@@ -268,6 +268,7 @@ function gerarBadgesTopo(item) {
 // o dedo entre elas. "Continuar Assistindo" e os Apps de Origem ficam
 // fixos acima das abas, visíveis em qualquer categoria selecionada.
 const HOME_CATEGORY_TABS = [
+    { key: 'Top 12', label: 'Top 12' },
     { key: 'Lançamentos', label: 'Lançamentos' },
     { key: 'Dublados', label: 'Dublados' },
     { key: 'Asiáticos', label: 'Asiáticos' },
@@ -884,7 +885,11 @@ function filtrarCatalogoPorTitulo(title) {
     const termo = title.toLowerCase();
 
     // Filtros à prova de letras maiúsculas/minúsculas
-    if (title === 'Dublados') {
+    if (title === 'Top 12') {
+        items = fullCatalog
+            .filter(i => i.rank_top > 0)
+            .sort((a, b) => a.rank_top - b.rank_top);
+    } else if (title === 'Dublados') {
         items = fullCatalog.filter(i => (i.nm_idioma || '').toLowerCase().includes("dublado"));
     } else if (title === 'Brasileiras') {
         items = fullCatalog.filter(i => (i.ds_generos || '').toLowerCase().includes("brasil"));
