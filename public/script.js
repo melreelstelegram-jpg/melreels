@@ -227,12 +227,25 @@ const DIAS_PARA_CONTAR_COMO_NOVO = 15;
 function gerarBadgesTopo(item) {
     const badges = [];
 
-    if ((item.nm_idioma || "").toLowerCase().includes("dublado")) {
-        badges.push('<span class="card-badge badge-dublado">DUBLADO</span>');
-    }
+    // Quando existe uma versão Legendada cadastrada à parte, a principal
+    // (ds_url_bunny/ds_file_id_telegram) é sempre a Dublada por convenção —
+    // não dá pra confiar só no texto livre de nm_idioma nesse caso, senão o
+    // selo DUBLADO some sempre que o admin não escreveu a palavra no Idioma.
+    const temVersaoLegendado = !!(item.ds_url_bunny_legendado || item.ds_file_id_telegram_legendado);
+    const temVersaoPrincipal = !!(item.ds_url_bunny || item.ds_file_id_telegram);
 
-    if (item.ds_url_bunny_legendado || item.ds_file_id_telegram_legendado) {
+    if (temVersaoLegendado) {
+        if (temVersaoPrincipal) {
+            badges.push('<span class="card-badge badge-dublado">DUBLADO</span>');
+        }
         badges.push('<span class="card-badge badge-legendado">LEGENDADO</span>');
+    } else {
+        const idiomaLower = (item.nm_idioma || "").toLowerCase();
+        if (idiomaLower.includes("dublado")) {
+            badges.push('<span class="card-badge badge-dublado">DUBLADO</span>');
+        } else if (idiomaLower.includes("legendado")) {
+            badges.push('<span class="card-badge badge-legendado">LEGENDADO</span>');
+        }
     }
 
     if (item.dt_lancamento) {
@@ -509,8 +522,17 @@ async function openMovieDetails(id) {
         const diasLancamento = (Date.now() - new Date(item.dt_lancamento).getTime()) / 86400000;
         if (diasLancamento >= 0 && diasLancamento <= DIAS_PARA_CONTAR_COMO_NOVO) tags.push('<i class="fas fa-sparkles"></i> Novo');
     }
-    if (idiomaLower.includes('dublado')) tags.push('<i class="fas fa-microphone"></i> Dublado');
-    if (idiomaLower.includes('legendado')) tags.push('<i class="fas fa-closed-captioning"></i> Legendado');
+    // Mesma convenção do selo do card: se existe versão Legendada à parte, a
+    // principal é sempre a Dublada, independente do texto livre em nm_idioma.
+    const temVersaoLegendadoTag = !!(item.ds_url_bunny_legendado || item.ds_file_id_telegram_legendado);
+    const temVersaoPrincipalTag = !!(item.ds_url_bunny || item.ds_file_id_telegram);
+    if (temVersaoLegendadoTag) {
+        if (temVersaoPrincipalTag) tags.push('<i class="fas fa-microphone"></i> Dublado');
+        tags.push('<i class="fas fa-closed-captioning"></i> Legendado');
+    } else {
+        if (idiomaLower.includes('dublado')) tags.push('<i class="fas fa-microphone"></i> Dublado');
+        else if (idiomaLower.includes('legendado')) tags.push('<i class="fas fa-closed-captioning"></i> Legendado');
+    }
     if (item.tp_formato === 'SERIE' && item.nr_episodios > 0) tags.push(`<i class="fas fa-tv"></i> ${item.nr_episodios} episódios`);
     document.getElementById("details-tags").innerHTML = tags.map(t => `<span class="badge-outline">${t}</span>`).join("");
 
