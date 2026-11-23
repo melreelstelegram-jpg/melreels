@@ -380,8 +380,10 @@ function renderMoreGridItems(tipo) {
         const btnText = liberado ? "ASSISTIR" : "DETALHES";
         return `
             <div class="card-mini">
-                <img src="${item.ds_url_poster}" loading="lazy" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
-                ${gerarBadgesTopo(item)}
+                <div class="card-mini-poster">
+                    <img src="${item.ds_url_poster}" loading="lazy" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
+                    ${gerarBadgesTopo(item)}
+                </div>
                 <div class="title" style="font-size: 10px;">${item.nm_titulo}</div>
                 <button class="btn-buy-small" onclick="openMovieDetails('${item.cd_conteudo}')" style="${btnStyle}">
                     <i class="fas ${btnIcon}"></i> ${btnText}
@@ -1004,8 +1006,10 @@ function renderFullGrid() {
 
     grid.innerHTML = itemsToShow.map(item => `
         <div class="card-mini">
-            <img src="${item.ds_url_poster}" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
-            ${gerarBadgesTopo(item)}
+            <div class="card-mini-poster">
+                <img src="${item.ds_url_poster}" onclick="openMovieDetails('${item.cd_conteudo}')" style="cursor: pointer;">
+                ${gerarBadgesTopo(item)}
+            </div>
             <div class="title" style="font-size: 10px;">${item.nm_titulo}</div>
             <button class="btn-buy-small" onclick="openMovieDetails('${item.cd_conteudo}')">
                 DETALHES

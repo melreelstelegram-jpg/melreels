@@ -311,10 +311,13 @@ header {
 
 .card-mini {
   min-width: 0;
+}
+
+.card-mini-poster {
   position: relative;
 }
 
-.card-mini img {
+.card-mini-poster img {
   width: 100%;
   aspect-ratio: 2 / 3;
   object-fit: cover;
