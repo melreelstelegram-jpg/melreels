@@ -880,6 +880,20 @@ function abrirAppOrigem(nomeApp) {
 // Filtro único usado tanto pela página de catálogo completo quanto pelas
 // abas-grade da Home (Filmes/Séries/Doramas/Shorts/Animes) — pra não ter
 // duas lógicas de "o que é essa categoria" divergindo com o tempo.
+// Embaralha (Fisher-Yates) sem mexer no array original
+function shuffleArray(arr) {
+    const copia = [...arr];
+    for (let i = copia.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copia[i], copia[j]] = [copia[j], copia[i]];
+    }
+    return copia;
+}
+
+// Nessas abas a ordem é informativa (ranking de vendas / data de lançamento),
+// então não embaralha — nas demais categorias, sorteia a cada carregamento.
+const CATEGORIAS_SEM_SORTEIO = new Set(['Top 12', 'Lançamentos']);
+
 function filtrarCatalogoPorTitulo(title) {
     let items = fullCatalog;
     const termo = title.toLowerCase();
@@ -918,6 +932,10 @@ function filtrarCatalogoPorTitulo(title) {
         });
     } else if (title !== 'Catálogo') {
         items = fullCatalog.filter(i => (i.nm_categoria || '').toLowerCase().includes(termo) || (i.ds_generos || '').toLowerCase().includes(termo));
+    }
+
+    if (!CATEGORIAS_SEM_SORTEIO.has(title)) {
+        items = shuffleArray(items);
     }
 
     return items;
