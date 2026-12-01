@@ -375,6 +375,11 @@ header {
   background: #1565c0;
 }
 
+.badge-brasil {
+  background: #1b8a3a;
+  color: #ffe600;
+}
+
 .card-mini .title {
   font-size: 12px; font-weight: 600;
   margin-top: 8px; white-space: nowrap;

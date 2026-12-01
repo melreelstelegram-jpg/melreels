@@ -248,6 +248,11 @@ function gerarBadgesTopo(item, novoNoTopo = false) {
         }
     }
 
+    // Mesmo critério já usado pra filtrar a aba Brasileiras.
+    if ((item.ds_generos || "").toLowerCase().includes("brasil")) {
+        badges.push('<span class="card-badge badge-brasil">BRASILEIRA</span>');
+    }
+
     // Usa ts_criacao (quando o conteúdo foi de fato publicado no sistema), não
     // dt_lancamento — esse é só o ano/data de lançamento digitado pelo admin,
     // quase sempre antigo, então o selo NOVO nunca aparecia (mesmo motivo já
@@ -308,27 +313,27 @@ function renderizarCardPremium(item) {
     `;
 }
 
-const LANCAMENTOS_HERO_COUNT = 12;
+const POPULAR_HERO_COUNT = 12;
 
 // Mistura os Destaques do carrossel com o Top 12 de vendas do mês nas
-// primeiras fileiras da aba Lançamentos, alternando entre as duas listas.
+// primeiras fileiras da aba Popular, alternando entre as duas listas.
 // Cada uma é sorteada antes de alternar, então a combinação muda a cada
 // recarregamento da Home. O resto do catálogo (sem repetir quem já apareceu
 // aqui) vira a parte de baixo, em capas grandes.
-function montarHeroLancamentos() {
+function montarHeroPopular() {
     const destaques = shuffleArray(fullCatalog.filter(i => i.sn_destaque));
     const top12 = shuffleArray(fullCatalog.filter(i => i.rank_top > 0));
 
     const usados = new Set();
     const hero = [];
     let idx = 0;
-    while (hero.length < LANCAMENTOS_HERO_COUNT && (idx < destaques.length || idx < top12.length)) {
+    while (hero.length < POPULAR_HERO_COUNT && (idx < destaques.length || idx < top12.length)) {
         const candidatoDestaque = destaques[idx];
         if (candidatoDestaque && !usados.has(candidatoDestaque.cd_conteudo)) {
             hero.push(candidatoDestaque);
             usados.add(candidatoDestaque.cd_conteudo);
         }
-        if (hero.length >= LANCAMENTOS_HERO_COUNT) break;
+        if (hero.length >= POPULAR_HERO_COUNT) break;
 
         const candidatoTop12 = top12[idx];
         if (candidatoTop12 && !usados.has(candidatoTop12.cd_conteudo)) {
@@ -348,6 +353,7 @@ function montarHeroLancamentos() {
 // o dedo entre elas. "Continuar Assistindo" e os Apps de Origem ficam
 // fixos acima das abas, visíveis em qualquer categoria selecionada.
 const HOME_CATEGORY_TABS = [
+    { key: 'Popular', label: 'Popular' },
     { key: 'Lançamentos', label: 'Lançamentos' },
     { key: 'Dublados', label: 'Dublados' },
     { key: 'Asiáticos', label: 'Asiáticos' },
@@ -362,6 +368,7 @@ let homeGridObserver = null;
 let currentHomeTabIndex = 0;
 let _homeSwipeBound = false;
 let _homePullBound = false;
+let _appsBarScrollInterval = null;
 
 // --- 3. RENDERIZAÇÃO DA HOME (ABAS POR CATEGORIA COM SCROLL INFINITO) ---
 function renderHome() {
@@ -378,8 +385,8 @@ function renderHome() {
 
     const gridPanelsHtml = HOME_CATEGORY_TABS.map((t, i) => `
         <div class="home-tab-content${i === 0 ? ' active' : ''}" data-tab="${t.key}" id="hometab-${t.key}">
-            ${t.key === 'Lançamentos' ? `<div class="home-grid" id="grid-hero-${t.key}"></div>` : ''}
-            <div class="${t.key === 'Lançamentos' ? 'home-grid-premium' : 'home-grid'}" id="grid-tab-${t.key}"></div>
+            ${t.key === 'Popular' ? `<div class="home-grid" id="grid-hero-${t.key}"></div>` : ''}
+            <div class="${t.key === 'Popular' ? 'home-grid-premium' : 'home-grid'}" id="grid-tab-${t.key}"></div>
             <div class="load-more-sentinel" data-tab="${t.key}"></div>
         </div>
     `).join("");
@@ -398,6 +405,7 @@ function renderHome() {
     setupHomeGridObserver();
     setupHomeSwipe();
     setupHomePullToRefresh();
+    setupAppsBarAutoScroll();
 }
 
 // Troca de aba da Home (clique no botão ou swipe)
@@ -431,8 +439,8 @@ function switchHomeTab(index) {
 function initHomeGridTab(tipo) {
     if (homeGridState[tipo]) return;
 
-    if (tipo === 'Lançamentos') {
-        const { hero, resto } = montarHeroLancamentos();
+    if (tipo === 'Popular') {
+        const { hero, resto } = montarHeroPopular();
         const gridHero = document.getElementById(`grid-hero-${tipo}`);
         if (gridHero) gridHero.innerHTML = hero.map(renderizarCardMini).join("");
         homeGridState[tipo] = { items: resto, rendered: 0 };
@@ -451,7 +459,7 @@ function renderMoreGridItems(tipo) {
     if (!state || !grid) return;
 
     const proximos = state.items.slice(state.rendered, state.rendered + HOME_GRID_PAGE_SIZE);
-    const colunas = tipo === 'Lançamentos' ? 2 : 3;
+    const colunas = tipo === 'Popular' ? 2 : 3;
 
     if (!proximos.length) {
         if (state.rendered === 0) {
@@ -461,7 +469,7 @@ function renderMoreGridItems(tipo) {
         return;
     }
 
-    const renderizarCard = tipo === 'Lançamentos' ? renderizarCardPremium : renderizarCardMini;
+    const renderizarCard = tipo === 'Popular' ? renderizarCardPremium : renderizarCardMini;
     grid.insertAdjacentHTML('beforeend', proximos.map(renderizarCard).join(""));
 
     state.rendered += proximos.length;
@@ -933,6 +941,39 @@ document.addEventListener("click", (e) => {
     }
 });
 
+// Fica deslizando a barrinha de apps sozinha, bem devagar, pra pro cliente
+// perceber que tem mais apps além dos que cabem na tela — pausa assim que
+// o dedo toca nela e só volta a andar sozinha depois de um tempo parado.
+function setupAppsBarAutoScroll() {
+    if (_appsBarScrollInterval) {
+        clearInterval(_appsBarScrollInterval);
+        _appsBarScrollInterval = null;
+    }
+
+    const bar = document.querySelector(".apps-bar");
+    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+
+    let direction = 1;
+    let pausada = false;
+    let retomarTimeout = null;
+
+    _appsBarScrollInterval = setInterval(() => {
+        if (pausada) return;
+        const max = bar.scrollWidth - bar.clientWidth;
+        if (bar.scrollLeft >= max - 1) direction = -1;
+        else if (bar.scrollLeft <= 0) direction = 1;
+        bar.scrollLeft += direction * 0.6;
+    }, 16);
+
+    const pausar = () => {
+        pausada = true;
+        clearTimeout(retomarTimeout);
+        retomarTimeout = setTimeout(() => { pausada = false; }, 4000);
+    };
+    bar.addEventListener("touchstart", pausar, { passive: true });
+    bar.addEventListener("mousedown", pausar);
+}
+
 function abrirAppOrigem(nomeApp) {
     if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
     document.getElementById("category-page-title").innerText = nomeApp;
@@ -968,10 +1009,10 @@ function shuffleArray(arr) {
 
 // Nessas abas a ordem é informativa (ranking de vendas / data de lançamento),
 // então não embaralha — nas demais categorias, sorteia a cada carregamento.
-// "Lançamentos" não entra aqui: a parte de baixo dela (o "resto" do catálogo
-// que sobra do mix Destaques+Top12 do topo) é sorteada à parte, em
-// montarHeroLancamentos().
-const CATEGORIAS_SEM_SORTEIO = new Set(['Top 12']);
+// "Popular" não entra aqui: ela nem passa por filtrarCatalogoPorTitulo, sua
+// mistura Destaques+Top12 e o "resto" embaixo são sorteados à parte, em
+// montarHeroPopular().
+const CATEGORIAS_SEM_SORTEIO = new Set(['Top 12', 'Lançamentos']);
 
 function filtrarCatalogoPorTitulo(title) {
     let items = fullCatalog;
