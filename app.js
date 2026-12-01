@@ -347,9 +347,10 @@ const adicionarDramaScene = new Scenes.WizardScene(
     const generosFinais = ctx.wizard.state.generos.join(", ");
 
     try {
-      await pool.query(
+      const { rows: novoRows } = await pool.query(
         `INSERT INTO "CONTEUDOS" (nm_titulo, nm_categoria, tp_formato, dt_lancamento, nm_idioma, ds_descricao, ds_generos, ds_url_trailer_youtube, nr_duracao_minutos, vl_aluguel, vl_vitalicio, ds_url_poster, ds_file_id_telegram, ds_url_bunny, tp_fonte_prioritaria, sn_destaque, ds_file_id_telegram_legendado, ds_url_bunny_legendado)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         RETURNING cd_conteudo`,
         [
           p.nome,
           ctx.wizard.state.generos[0],
@@ -373,6 +374,10 @@ const adicionarDramaScene = new Scenes.WizardScene(
       );
 
       catalogCache.data = null;
+
+      notificarSolicitantesDrama(novoRows[0].cd_conteudo, p.nome).catch((e) =>
+        console.error("❌ [ERRO NOTIFICAR SOLICITANTES]:", e.message)
+      );
 
       await ctx.reply(
         `✅ **Cadastro Concluído (Padrão V2)!**\n\n` +
@@ -2126,6 +2131,64 @@ async function avisarInteressados(cdConteudo, mensagem) {
     await delay(100); // Respeita o limite de ~30 msgs/s do Telegram
   }
   return interessados.length;
+}
+
+function normalizarTituloSolicitacao(t) {
+  return (t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+}
+
+// =================================================================
+// 📩 AVISA QUEM PEDIU UM DRAMA (SOLICITACOES_DRAMA) QUANDO ELE É CADASTRADO
+// Casamento por substring nos dois sentidos (normalizado, sem acento) pra
+// tolerar o cliente não ter digitado o título exatamente igual ao oficial.
+// Devolve quantos usuários foram avisados.
+// =================================================================
+async function notificarSolicitantesDrama(cdConteudo, tituloNovo) {
+  try {
+    const { rows: solicitacoes } = await pool.query('SELECT DISTINCT nr_id_telegram, ds_titulo FROM "SOLICITACOES_DRAMA"');
+    if (!solicitacoes || solicitacoes.length === 0) return 0;
+
+    const tituloNovoNorm = normalizarTituloSolicitacao(tituloNovo);
+    const interessados = solicitacoes.filter((s) => {
+      const pedidoNorm = normalizarTituloSolicitacao(s.ds_titulo);
+      return pedidoNorm && (tituloNovoNorm.includes(pedidoNorm) || pedidoNorm.includes(tituloNovoNorm));
+    });
+
+    if (interessados.length === 0) return 0;
+
+    const webAppUrl = `${process.env.WEBAPP_URL}?movie=${cdConteudo}`;
+    const delay = (ms) => new Promise((res) => setTimeout(res, ms));
+    let enviados = 0;
+
+    for (const s of interessados) {
+      try {
+        await bot.telegram.sendMessage(
+          s.nr_id_telegram,
+          `📣 **Boas notícias!** O drama que você pediu, "${tituloNovo}", já está disponível no Melreels!\n\nAbra o app e aproveite 🍿`,
+          {
+            parse_mode: "Markdown",
+            reply_markup: { inline_keyboard: [[{ text: "🚀 Abrir Melreels", web_app: { url: webAppUrl } }]] }
+          }
+        );
+        enviados++;
+      } catch (e) {
+        // Usuário bloqueou o bot ou não pode receber mensagem — segue o baile
+      }
+      await delay(100);
+
+      // Apaga o pedido já atendido, pra não avisar de novo se um título
+      // parecido for cadastrado outra vez no futuro.
+      await pool.query(
+        'DELETE FROM "SOLICITACOES_DRAMA" WHERE nr_id_telegram = $1 AND ds_titulo = $2',
+        [s.nr_id_telegram, s.ds_titulo]
+      ).catch(() => {});
+    }
+
+    return enviados;
+  } catch (e) {
+    console.error("❌ [ERRO NOTIFICAR SOLICITANTES DE DRAMA]:", e.message);
+    return 0;
+  }
 }
 
 const customSessions = {};
@@ -4129,9 +4192,10 @@ bot.on("channel_post", async (ctx) => {
     const [titulo, categoria, precoStr, poster, dataStr, duracaoStr] = partes;
     const dtLancamento = parseDataCanal(dataStr);
     const nrDuracao = parseDuracaoCanal(duracaoStr);
-    await pool.query(
+    const { rows: novoCanalRows } = await pool.query(
       `INSERT INTO "CONTEUDOS" (nm_titulo, nm_categoria, vl_aluguel, vl_vitalicio, ds_url_poster, ds_file_id_telegram, tp_fonte_prioritaria, sn_destaque, dt_lancamento, nr_duracao_minutos)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING cd_conteudo`,
       [
         titulo,
         categoria,
@@ -4147,6 +4211,10 @@ bot.on("channel_post", async (ctx) => {
     );
 
     catalogCache.data = null;
+
+    notificarSolicitantesDrama(novoCanalRows[0].cd_conteudo, titulo).catch((e) =>
+      console.error("❌ [ERRO NOTIFICAR SOLICITANTES]:", e.message)
+    );
 
     for (const adminId of admins) {
       await bot.telegram.sendMessage(
