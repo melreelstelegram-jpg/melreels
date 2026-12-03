@@ -1746,11 +1746,27 @@ const excluirPlanoScene = new Scenes.WizardScene(
   }
 );
 
+// Monta e envia o link de divulgação pra um conteúdo específico, já
+// confirmado como existente no banco (nome + ID batem de verdade).
+async function enviarLinkDivulgacao(ctx, cdConteudo, nmTitulo) {
+  try {
+    const botInfo = await ctx.telegram.getMe();
+    const linkDivulgacao = `https://t.me/${botInfo.username}?start=${cdConteudo}`;
+
+    await ctx.reply(
+      `✅ **Link Gerado com Sucesso!**\n\n🎬 *${nmTitulo}*\n\nCopie o link abaixo e cole numa conversa, grupo ou canal:\n\n\`${linkDivulgacao}\`\n\n*(Quando o cliente clicar, o bot vai abrir um botão exclusivo que leva direto pra esse filme!)*`,
+      { parse_mode: "Markdown" }
+    );
+  } catch (err) {
+    await ctx.reply("❌ Erro ao gerar o link.");
+  }
+}
+
 const gerarLinkScene = new Scenes.WizardScene(
   "GERAR_LINK_SCENE",
   async (ctx) => {
     await ctx.answerCbQuery().catch(()=>{});
-    await ctx.reply("🔗 **GERAR LINK DE DIVULGAÇÃO**\n\nEnvie o **ID (UUID)** do filme/série que você quer divulgar no canal:", { parse_mode: "Markdown" });
+    await ctx.reply("🔗 **GERAR LINK DE DIVULGAÇÃO**\n\nDigite o **nome** do filme/série (ou cole o ID/UUID, se já tiver):", { parse_mode: "Markdown" });
     return ctx.wizard.next();
   },
   async (ctx) => {
@@ -1763,23 +1779,78 @@ const gerarLinkScene = new Scenes.WizardScene(
       return ctx.scene.leave();
     }
 
-    const conteudoId = ctx.message.text.trim();
-    
-    try {
-      // Pega as informações do bot (para descobrir o @ dele automaticamente)
-      const botInfo = await ctx.telegram.getMe();
-      
-      // Monta o link mágico
-      const linkDivulgacao = `https://t.me/${botInfo.username}?start=${conteudoId}`;
+    const texto = ctx.message.text.trim();
 
-      await ctx.reply(`✅ **Link Gerado com Sucesso!**\n\nCopie o link abaixo e poste no seu grupo/canal junto com o banner do filme:\n\n\`${linkDivulgacao}\`\n\n*(Quando o cliente clicar, o bot vai abrir um botão exclusivo para esse filme!)*`, { parse_mode: "Markdown" });
+    try {
+      // Se já colou o UUID certinho, confirma que existe e já manda o link —
+      // sem isso, qualquer texto digitado virava um "link" falso que não
+      // abria nada (era exatamente o bug: nunca validava se o ID existia).
+      if (REGEX_UUID.test(texto)) {
+        const { rows } = await pool.query('SELECT cd_conteudo, nm_titulo FROM "CONTEUDOS" WHERE cd_conteudo = $1 LIMIT 1', [texto]);
+        if (!rows[0]) {
+          await ctx.reply("❌ Nenhum conteúdo encontrado com esse ID. Operação cancelada.");
+          return ctx.scene.leave();
+        }
+        await enviarLinkDivulgacao(ctx, rows[0].cd_conteudo, rows[0].nm_titulo);
+        return ctx.scene.leave();
+      }
+
+      // Senão, busca por nome (igual /buscar) e deixa o admin escolher.
+      const { rows: encontrados } = await pool.query(
+        'SELECT cd_conteudo, nm_titulo, nm_categoria FROM "CONTEUDOS" WHERE nm_titulo ILIKE $1 ORDER BY nm_titulo ASC LIMIT 10',
+        [`%${texto}%`]
+      );
+
+      if (!encontrados || encontrados.length === 0) {
+        await ctx.reply(`❌ Nenhum filme encontrado com "${texto}". Operação cancelada.`);
+        return ctx.scene.leave();
+      }
+
+      if (encontrados.length === 1) {
+        await enviarLinkDivulgacao(ctx, encontrados[0].cd_conteudo, encontrados[0].nm_titulo);
+        return ctx.scene.leave();
+      }
+
+      await ctx.reply(
+        `🔍 Encontrei ${encontrados.length} resultados pra "${texto}" — escolha qual:`,
+        {
+          reply_markup: {
+            inline_keyboard: encontrados.map((f) => [
+              { text: `🎬 ${f.nm_titulo}${f.nm_categoria ? ` (${f.nm_categoria})` : ""}`, callback_data: `GERARLINK_${f.cd_conteudo}` }
+            ])
+          }
+        }
+      );
+      return ctx.wizard.next();
     } catch (err) {
+      console.error("❌ [ERRO GERAR LINK]:", err.message);
+      await ctx.reply("❌ Erro ao buscar o conteúdo.");
+      return ctx.scene.leave();
+    }
+  },
+  async (ctx) => {
+    if (!ctx.callbackQuery || !ctx.callbackQuery.data?.startsWith("GERARLINK_")) {
+      return;
+    }
+    await ctx.answerCbQuery().catch(()=>{});
+
+    const cdConteudo = ctx.callbackQuery.data.replace("GERARLINK_", "");
+
+    try {
+      const { rows } = await pool.query('SELECT cd_conteudo, nm_titulo FROM "CONTEUDOS" WHERE cd_conteudo = $1 LIMIT 1', [cdConteudo]);
+      if (!rows[0]) {
+        await ctx.reply("❌ Esse conteúdo não existe mais.");
+        return ctx.scene.leave();
+      }
+      await enviarLinkDivulgacao(ctx, rows[0].cd_conteudo, rows[0].nm_titulo);
+    } catch (err) {
+      console.error("❌ [ERRO GERAR LINK — SELEÇÃO]:", err.message);
       await ctx.reply("❌ Erro ao gerar o link.");
     }
-    
+
     return ctx.scene.leave();
   }
-); 
+);
 
 
 // =================================================================
