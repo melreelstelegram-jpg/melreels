@@ -1826,10 +1826,17 @@ async function enviarSolicitacaoDrama() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nr_id_telegram: userId, titulo }),
     });
-    const data = await res.json();
+
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (parseErr) {
+      console.error("❌ [SOLICITAR DRAMA] Resposta não era JSON:", res.status, parseErr);
+    }
 
     if (!res.ok) {
-      tg.showAlert(data.error || "Erro ao enviar seu pedido. Tente novamente.");
+      console.error("❌ [SOLICITAR DRAMA] Erro do servidor:", res.status, data);
+      tg.showAlert(data.error || `Erro ao enviar seu pedido (código ${res.status}). Tente novamente.`);
       return;
     }
 
@@ -1841,7 +1848,8 @@ async function enviarSolicitacaoDrama() {
         : "Pedido enviado! Obrigado, vamos levar em conta pra trazer novos títulos. 🎬"
     );
   } catch (e) {
-    tg.showAlert("Erro ao enviar seu pedido. Tente novamente.");
+    console.error("❌ [SOLICITAR DRAMA] Falha de rede:", e);
+    tg.showAlert("Erro de conexão ao enviar seu pedido. Verifique sua internet e tente novamente.");
   }
 }
 
