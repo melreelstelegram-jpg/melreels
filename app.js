@@ -3424,25 +3424,48 @@ bot.start(async (ctx) => {
     }
 
     webAppUrl = `${process.env.WEBAPP_URL}?movie=${payload}`;
-    mensagem = `🎬 **Você recebeu uma recomendação!**\n\nFala, ${ctx.from.first_name}! Clicaram em um link direto para um conteúdo incrível.\n\nClique no botão abaixo para abrir o Melreels e assistir agora mesmo! 🍿🔥`;
     textoBotao = "▶️ ABRIR FILME";
   }
 
   // 🎯 Busca a foto direto do banco (Mais rápido e blindado)
   let fotoStart = "https://i.imgur.com/S86Pj0e.jpeg"; // Imagem padrão absoluta
+  let posterDoConteudo = null;
 
-  try {
-      const { rows } = await pool.query(
-          'SELECT valor_config FROM "CONFIGURACOES" WHERE nome_config = $1 LIMIT 1',
-          ["FOTO_START"]
+  if (payload && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload)) {
+    try {
+      const { rows: conteudoRows } = await pool.query(
+        'SELECT nm_titulo, ds_url_poster FROM "CONTEUDOS" WHERE cd_conteudo = $1',
+        [payload]
       );
-      const data = rows[0];
-
-      if (data && data.valor_config && (data.valor_config.startsWith("http://") || data.valor_config.startsWith("https://"))) {
-          fotoStart = data.valor_config; // Puxa a foto que a Mell colocou lá no /admin se for URL válida
+      if (conteudoRows[0]) {
+        if (conteudoRows[0].ds_url_poster) posterDoConteudo = conteudoRows[0].ds_url_poster;
+        mensagem = `🎬 **Você recebeu uma recomendação!**\n\nFala, ${ctx.from.first_name}! Clicaram em um link direto pra *${conteudoRows[0].nm_titulo}*.\n\nClique no botão abaixo para abrir o Melreels e assistir agora mesmo! 🍿🔥`;
       }
-  } catch (e) {
-      console.log("⚠️ FOTO_START não encontrada no banco, usando padrão.");
+    } catch (e) {
+      console.error("⚠️ Erro ao buscar pôster do conteúdo recomendado:", e.message);
+    }
+  }
+
+  if (payload && !posterDoConteudo) {
+    mensagem = `🎬 **Você recebeu uma recomendação!**\n\nFala, ${ctx.from.first_name}! Clicaram em um link direto para um conteúdo incrível.\n\nClique no botão abaixo para abrir o Melreels e assistir agora mesmo! 🍿🔥`;
+  }
+
+  if (posterDoConteudo) {
+    fotoStart = posterDoConteudo;
+  } else {
+    try {
+        const { rows } = await pool.query(
+            'SELECT valor_config FROM "CONFIGURACOES" WHERE nome_config = $1 LIMIT 1',
+            ["FOTO_START"]
+        );
+        const data = rows[0];
+
+        if (data && data.valor_config && (data.valor_config.startsWith("http://") || data.valor_config.startsWith("https://"))) {
+            fotoStart = data.valor_config; // Puxa a foto que a Mell colocou lá no /admin se for URL válida
+        }
+    } catch (e) {
+        console.log("⚠️ FOTO_START não encontrada no banco, usando padrão.");
+    }
   }
 
   try {
