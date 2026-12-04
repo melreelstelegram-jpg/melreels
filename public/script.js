@@ -622,6 +622,8 @@ async function openMovieDetails(id) {
         if (idiomaLower.includes('dublado')) tags.push('<i class="fas fa-microphone"></i> Dublado');
         else if (idiomaLower.includes('legendado')) tags.push('<i class="fas fa-closed-captioning"></i> Legendado');
     }
+    // Mesmo critério já usado pro selo do card e pra aba Brasileiras.
+    if ((item.ds_generos || '').toLowerCase().includes('brasil')) tags.push('<i class="fas fa-flag"></i> Brasileira');
     if (item.tp_formato === 'SERIE' && item.nr_episodios > 0) tags.push(`<i class="fas fa-tv"></i> ${item.nr_episodios} episódios`);
     document.getElementById("details-tags").innerHTML = tags.map(t => `<span class="badge-outline">${t}</span>`).join("");
 
